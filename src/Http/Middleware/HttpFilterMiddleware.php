@@ -6,9 +6,9 @@ use Closure;
 use Dasayapov\LaravelHttpFilter\Events\HttpFilterBlockedEvent;
 use Dasayapov\LaravelHttpFilter\Models\HttpFilterIp;
 use Dasayapov\LaravelHttpFilter\Models\HttpFilterRequest;
+use Dasayapov\LaravelHttpFilter\Support\SensitiveData;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Log;
 use Throwable;
 
 class HttpFilterMiddleware
@@ -28,18 +28,17 @@ class HttpFilterMiddleware
         $userAgent = $request->userAgent();
         $abort = false;
 
-        $input = [];
+        $input = null;
         try {
-            $input = $request->input();
+            $input = SensitiveData::input($request);
         } catch (Throwable $e) {
-            Log::error($e->getMessage());
-            Log::error($e->getTraceAsString());
+            SensitiveData::logError($e);
         }
 
         $requestData = [
             'method'        => mb_substr($request->getMethod(), 0, 10),
             'domain'        => mb_substr($request->getHost(), 0, 255),
-            'url'           => mb_substr($request->getRequestUri(), 0, 255),
+            'url'           => SensitiveData::url($request),
             'input'         => $input,
             'ip'            => $request->getClientIp(),
             'user_agent'    => htmlspecialchars(mb_substr($request->userAgent(), 0, 255)),
@@ -117,7 +116,11 @@ class HttpFilterMiddleware
             $requestData['code'] = config('http_filter.blocked_http_code');
 
             if (config('http_filter.requests.enabled')) {
-                HttpFilterRequest::create($requestData);
+                try {
+                    HttpFilterRequest::create($requestData);
+                } catch (Throwable $e) {
+                    SensitiveData::logError($e);
+                }
             }
 
             // Счетчик
@@ -129,7 +132,7 @@ class HttpFilterMiddleware
             $request->attributes->set('http_filter_request_time', microtime(true));
         }
 
-        // ОБработать запрос
+        // Обработать запрос
         $response = $next($request);
 
         // Обработать данные после запроса
@@ -137,23 +140,26 @@ class HttpFilterMiddleware
         try {
             $requestData = $request->attributes->get('http_filter_request');
             if ($requestData && config('http_filter.requests.enabled')) {
+                // Маршрут уже определен - скрыть токены в самом пути
+                $requestData['url'] = SensitiveData::url($request);
+
                 // Сохранить данные запроса
                 $requestData['time'] = round(microtime(true) - $request->attributes->get('http_filter_request_time'), 2);
                 $requestData['code'] = $response->getStatusCode();
 
                 if (config('http_filter.cache.enabled')) {
                     // В рандомный кэш на 3 минуты
-                    $cacheKey = 'http_filter_requests_' . mt_rand(1, 100);
-                    $data = Cache::get($cacheKey, []);
+                    $cacheKey = 'http_filter_requests_' . mt_rand(0, 99);
+                    $cache = Cache::driver(config('http_filter.cache.driver'));
+                    $data = $cache->get($cacheKey, []);
                     $data[] = $requestData;
-                    Cache::driver(config('http_filter.cache_driver'))->put($cacheKey, $data, 180);
+                    $cache->put($cacheKey, $data, 180);
                 } else {
                     HttpFilterRequest::create($requestData);
                 }
             }
         } catch (Throwable $e) {
-            Log::error($e->getMessage());
-            Log::error($e->getTraceAsString());
+            SensitiveData::logError($e);
         }
         return $response;
     }

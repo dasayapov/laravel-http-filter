@@ -6,6 +6,7 @@ namespace Dasayapov\LaravelHttpFilter\Console\Commands;
 use Dasayapov\LaravelHttpFilter\Events\HttpFilterBlockedEvent;
 use Dasayapov\LaravelHttpFilter\Models\HttpFilterIp;
 use Dasayapov\LaravelHttpFilter\Models\HttpFilterRequest;
+use Dasayapov\LaravelHttpFilter\Support\SensitiveData;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 
@@ -83,7 +84,12 @@ class HttpFilterSaveRequests extends Command
                 $ipsStats[$ip]['not_found']++;
             }
 
-            HttpFilterRequest::create($request);
+            try {
+                HttpFilterRequest::create($request);
+            }
+            catch (\Throwable $e) {
+                SensitiveData::logError($e);
+            }
         }
 
         foreach ($ipsStats as $ipAddress => $ipStat) {
@@ -126,8 +132,8 @@ class HttpFilterSaveRequests extends Command
                     $type = HttpFilterBlockedEvent::TYPE_RATE_LIMIT;
 
                     // Индивидуальное время
-                    if (config('http_filter.request.rate_limit.block_expiration_time')) {
-                        $data['block_expire_at'] = now()->addSeconds(config('http_filter.request.rate_limit.block_expiration_time'));
+                    if (config('http_filter.requests.rate_limit.block_expiration_time')) {
+                        $data['block_expire_at'] = now()->addSeconds(config('http_filter.requests.rate_limit.block_expiration_time'));
                     } else {
                         // Общее время
                         $data['block_expire_at'] = now()->addSeconds(config('http_filter.block_expiration_time'));
