@@ -140,9 +140,6 @@ class HttpFilterMiddleware
         try {
             $requestData = $request->attributes->get('http_filter_request');
             if ($requestData && config('http_filter.requests.enabled')) {
-                // Маршрут уже определен - скрыть токены в самом пути
-                $requestData['url'] = SensitiveData::url($request);
-
                 // Сохранить данные запроса
                 $requestData['time'] = round(microtime(true) - $request->attributes->get('http_filter_request_time'), 2);
                 $requestData['code'] = $response->getStatusCode();
