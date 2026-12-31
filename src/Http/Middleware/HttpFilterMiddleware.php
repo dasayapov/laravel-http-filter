@@ -38,7 +38,7 @@ class HttpFilterMiddleware
         $requestData = [
             'method'        => mb_substr($request->getMethod(), 0, 10),
             'domain'        => mb_substr($request->getHost(), 0, 255),
-            'url'           => SensitiveData::url($request),
+            'url'           => mb_substr($request->getRequestUri(), 0, 255),
             'input'         => $input,
             'ip'            => $request->getClientIp(),
             'user_agent'    => htmlspecialchars(mb_substr($request->userAgent(), 0, 255)),
